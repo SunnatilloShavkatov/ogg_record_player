@@ -12,6 +12,7 @@ final class OggOpusPlayback {
 
   private let reader: OggOpusReader
   private let processingQueue = DispatchQueue(label: "uz.plugin.ogg_record_player.decode", qos: .userInitiated)
+  private let teardownQueue = DispatchQueue(label: "uz.plugin.ogg_record_player.teardown", qos: .userInitiated)
   private static let processingQueueKey = DispatchSpecificKey<ObjectIdentifier>()
   private var audioQueue: AudioQueueRef?
   private var buffers = [AudioQueueBufferRef]()
@@ -96,12 +97,16 @@ final class OggOpusPlayback {
   }
 
   var position: Float64? {
-    processingQueue.sync {
-      guard let queue = audioQueue else { return nil }
-      var timestamp = AudioTimeStamp()
-      guard AudioQueueGetCurrentTime(queue, nil, &timestamp, nil) == noErr else { return nil }
-      return timestamp.mSampleTime / 48000
-    }
+    processingQueue.sync { currentPositionLocked() }
+  }
+
+  private func currentPositionLocked() -> Float64? {
+    guard let queue = audioQueue else { return nil }
+    var timestamp = AudioTimeStamp()
+    guard AudioQueueGetCurrentTime(queue, nil, &timestamp, nil) == noErr,
+          timestamp.mFlags.contains(.sampleTimeValid),
+          timestamp.mSampleTime.isFinite else { return nil }
+    return max(0, timestamp.mSampleTime / 48000)
   }
 
   func setRate(_ rate: Float) {
@@ -121,9 +126,10 @@ final class OggOpusPlayback {
       self.generation = generation
       self.completionSent = false
       self.paused = false
-      self.acceptsBuffers = true
       do {
         if restart {
+          // Disable refill before AudioQueueReset, which flushes old buffers synchronously inline.
+          self.acceptsBuffers = false
           try self.check(AudioQueueReset(queue))
           try self.reader.rewind()
           self.primed = false
@@ -131,6 +137,7 @@ final class OggOpusPlayback {
           self.draining = false
           self.decodeFailed = false
         }
+        self.acceptsBuffers = true
         if !self.primed {
           for buffer in self.buffers {
             if try self.enqueue(queue: queue, buffer: buffer) == false { break }
@@ -159,12 +166,12 @@ final class OggOpusPlayback {
       self.generation = generation
       paused = true
       if let queue = audioQueue { AudioQueuePause(queue) }
+      return currentPositionLocked()
     }
-    return position
   }
 
-  /// The synchronous AudioQueueStop waits for pending callbacks on processingQueue, so it runs
-  /// after the sync block: holding that queue while stopping froze the main thread.
+  /// Synchronous AudioQueue stop/dispose run on `teardownQueue` rather than the main thread or
+  /// `processingQueue`, avoiding UI stalls and callback-queue deadlocks while retaining `self` until done.
   func stop(generation: Int) {
     let queue: AudioQueueRef? = processingQueue.sync {
       self.generation = generation
@@ -176,20 +183,34 @@ final class OggOpusPlayback {
       return audioQueue
     }
     if let queue = queue {
-      AudioQueueStop(queue, true)
+      teardownQueue.async { [self] in
+        _ = self
+        AudioQueueStop(queue, true)
+      }
     }
   }
 
-  /// Dispose from the control thread, outside any AudioQueue callback. Once it
-  /// returns AudioQueue no longer invokes callbacks, including its raw context.
+  /// Dispose off the control thread while retaining `self` until `AudioQueueDispose` returns and
+  /// AudioQueue can no longer invoke callbacks using `context`.
   func dispose() {
-    stop(generation: 0)
-    guard let queue = audioQueue else { return }
-    AudioQueueRemovePropertyListener(queue, kAudioQueueProperty_IsRunning, playbackRunningChanged, context)
-    AudioQueueDispose(queue, true)
-    processingQueue.sync {
+    let queue: AudioQueueRef? = processingQueue.sync {
+      generation = 0
+      onFinished = nil
+      acceptsBuffers = false
+      paused = true
+      draining = false
+      primed = false
+      queuedBufferCount = 0
+      let existing = audioQueue
       audioQueue = nil
       buffers.removeAll()
+      return existing
+    }
+    guard let queue = queue else { return }
+    teardownQueue.async { [self] in
+      _ = self
+      AudioQueueRemovePropertyListener(queue, kAudioQueueProperty_IsRunning, playbackRunningChanged, self.context)
+      AudioQueueDispose(queue, true)
     }
   }
 
@@ -255,30 +276,4 @@ private func playbackRunningChanged(_ context: UnsafeMutableRawPointer?, _ queue
 private func playbackBufferCompleted(_ context: UnsafeMutableRawPointer?, _ queue: AudioQueueRef, _ buffer: AudioQueueBufferRef) {
   guard let context = context else { return }
   Unmanaged<OggOpusPlayback>.fromOpaque(context).takeUnretainedValue().bufferCompleted(queue: queue, buffer: buffer)
-}
-
-/// One long-lived thread whose run loop receives the buffer callbacks of every player's AudioQueue.
-private final class AudioQueueCallbackThread: Thread {
-  static let shared: AudioQueueCallbackThread = {
-    let thread = AudioQueueCallbackThread()
-    thread.name = "uz.plugin.ogg_record_player.audioqueue"
-    thread.qualityOfService = .userInitiated
-    thread.start()
-    thread.ready.wait()
-    return thread
-  }()
-
-  private let ready = DispatchSemaphore(value: 0)
-  // Written once on this thread before `ready` is signalled.
-  private(set) var runLoop: CFRunLoop!
-
-  override func main() {
-    runLoop = CFRunLoopGetCurrent()
-    // A run loop without a source returns at once; the port keeps this one running.
-    RunLoop.current.add(NSMachPort(), forMode: .common)
-    ready.signal()
-    while true {
-      CFRunLoopRun()
-    }
-  }
 }

@@ -18,20 +18,17 @@ public final class OggRecordPlayerApi: NSObject {
   private static var scopes: [Int64: EngineScope] = [:]
   private static var lastGeneratedId = 0
 
-  /// Recordings stop and finish on their own after 3 minutes, like Android's `MAX_RECORD_DURATION`.
-  private static let maxRecordingDuration: TimeInterval = 180
-
   /// Ids are unique across engines, so a call by id finds its engine without one.
-  private static func generateId() -> Int {
+  static func generateId() -> Int {
     lastGeneratedId += 1
     return lastGeneratedId
   }
 
-  private static func onMain(_ work: @escaping () -> Void) {
+  static func onMain(_ work: @escaping () -> Void) {
     if Thread.isMainThread { work() } else { DispatchQueue.main.async(execute: work) }
   }
 
-  private static func onMainSync<T>(_ work: () -> T) -> T {
+  static func onMainSync<T>(_ work: () -> T) -> T {
     Thread.isMainThread ? work() : DispatchQueue.main.sync(execute: work)
   }
 
@@ -58,7 +55,7 @@ public final class OggRecordPlayerApi: NSObject {
 
   /// The calling engine's scope. Without an exact match the only attached scope is used; with several attached,
   /// `nil`, so a call never lands in another engine.
-  private static func scope(forEngine engineId: Int64) -> EngineScope? {
+  static func scope(forEngine engineId: Int64) -> EngineScope? {
     if engineId != noEngine, let scope = scopes[engineId] {
       return scope
     }
@@ -66,7 +63,7 @@ public final class OggRecordPlayerApi: NSObject {
   }
 
   /// The scope that created player or recorder `id`.
-  private static func scope(owning id: Int) -> EngineScope? {
+  static func scope(owning id: Int) -> EngineScope? {
     scopes.values.first { $0.owns(id) }
   }
 
@@ -74,7 +71,7 @@ public final class OggRecordPlayerApi: NSObject {
     scope(owning: id)?.players[id]
   }
 
-  private static func recorder(_ id: Int) -> OggOpusRecorder? {
+  static func recorder(_ id: Int) -> OggOpusRecorder? {
     scope(owning: id)?.recorders[id]
   }
 
@@ -123,6 +120,24 @@ public final class OggRecordPlayerApi: NSObject {
     fail(callback, .unknown, "the calling Flutter engine is not attached")
   }
 
+  private static func openPlayer(
+    in scope: EngineScope,
+    _ callback: @escaping CreateCallback,
+    detachedMessage: String,
+    openReader: @escaping () throws -> OggOpusReader
+  ) {
+    DispatchQueue.global(qos: .userInitiated).async { [weak scope] in
+      let reader = Result(catching: openReader)
+      onMain {
+        guard let scope = scope, scope.isAttached else {
+          fail(callback, .unknown, detachedMessage)
+          return
+        }
+        registerPlayer(in: scope, callback, make: { try OggOpusPlayer(reader: reader.get()) })
+      }
+    }
+  }
+
   @objc(createFromFileForEngine:path:callback:)
   public static func createFromFile(engine engineId: Int64, _ path: String, callback: @escaping CreateCallback) {
     onMain {
@@ -134,7 +149,7 @@ public final class OggRecordPlayerApi: NSObject {
         fail(callback, .invalidArgument, "path must be a non-empty string")
         return
       }
-      // Opening the file reads it and scans its length, so that runs off main; the player is made on main.
+      // Opening the file reads it and scans its length off main; the player is made on main.
       DispatchQueue.global(qos: .userInitiated).async { [weak scope] in
         guard FileManager.default.fileExists(atPath: path) else {
           onMain { fail(callback, .fileNotFound, path) }
@@ -171,7 +186,12 @@ public final class OggRecordPlayerApi: NSObject {
           }
           switch download {
           case let .success(data):
-            registerPlayer(in: scope, callback, make: { try OggOpusPlayer(data: data) })
+            openPlayer(
+              in: scope,
+              callback,
+              detachedMessage: "Flutter engine detached before the download completed",
+              openReader: { try OggOpusReader(data: data) }
+            )
           case let .failure(error):
             fail(callback, PlayerError.from(error), error.localizedDescription)
           }
@@ -195,7 +215,12 @@ public final class OggRecordPlayerApi: NSObject {
         fail(callback, .invalidFile, "bytes are not an Ogg stream")
         return
       }
-      registerPlayer(in: scope, callback, make: { try OggOpusPlayer(data: bytes) })
+      openPlayer(
+        in: scope,
+        callback,
+        detachedMessage: "Flutter engine detached before the bytes were read",
+        openReader: { try OggOpusReader(data: bytes) }
+      )
     }
   }
 
@@ -243,46 +268,6 @@ public final class OggRecordPlayerApi: NSObject {
       guard let scope = scope(owning: playerId), let player = scope.players[playerId] else { return }
       player.playRate = Float(speed)
       scope.emitState(id: playerId, player)
-    }
-  }
-
-  // MARK: Recorders
-
-  /// Returns the recorder id, or -1 when `path` is empty or the calling engine is not attached.
-  @objc(createRecorderForEngine:path:)
-  public static func createRecorder(engine engineId: Int64, _ path: String) -> Int {
-    guard !path.isEmpty else { return -1 }
-    return onMainSync {
-      guard let scope = scope(forEngine: engineId) else { return -1 }
-      let recorder = OggOpusRecorder(path: path)
-      let id = generateId()
-      recorder.delegate = RecorderEventForwarder(recorderId: id, scope: scope)
-      scope.recorders[id] = recorder
-      return id
-    }
-  }
-
-  /// Returns `PERMISSION_DENIED` when the user refused the microphone, like Android; otherwise `nil`. iOS would
-  /// record silence instead of failing. An undetermined permission still starts: iOS asks the user then.
-  @objc public static func startRecord(_ recorderId: Int) -> String? {
-    if microphonePermission() == permissionPermanentlyDenied { return "PERMISSION_DENIED" }
-    onMain { recorder(recorderId)?.record(for: maxRecordingDuration) }
-    return nil
-  }
-
-  @objc public static func stopRecord(_ recorderId: Int) {
-    onMain { recorder(recorderId)?.stop() }
-  }
-
-  /// Answers once the recording released the audio session: a `play` sent right after the Dart `dispose()`
-  /// would otherwise still find the recorder owning it and be refused.
-  @objc public static func destroyRecorder(_ recorderId: Int, callback: @escaping () -> Void) {
-    onMain {
-      guard let scope = scope(owning: recorderId), let recorder = scope.recorders.removeValue(forKey: recorderId) else {
-        callback()
-        return
-      }
-      recorder.cancel(for: .userInitiated) { callback() }
     }
   }
 }

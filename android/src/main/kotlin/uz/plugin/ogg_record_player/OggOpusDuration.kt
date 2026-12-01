@@ -18,7 +18,7 @@ internal object OggOpusDuration {
     private const val WINDOW = 64 * 1024
 
     /** `null` when [bytes] is not an Ogg Opus stream with a usable final granule position. */
-    fun of(bytes: ByteArray): Double? = compute(bytes, bytes)
+    fun of(bytes: ByteArray): Double? = compute(bytes, bytes, maxOf(0, bytes.size - WINDOW))
 
     /** Reads only the first and last [WINDOW] bytes of [file]. */
     fun of(file: File): Double? = runCatching {
@@ -30,24 +30,24 @@ internal object OggOpusDuration {
             val tail = ByteArray((length - tailStart).toInt())
             input.seek(tailStart)
             input.readFully(tail)
-            compute(head, tail)
+            compute(head, tail, 0)
         }
     }.getOrNull()
 
-    private fun compute(head: ByteArray, tail: ByteArray): Double? {
+    private fun compute(head: ByteArray, tail: ByteArray, tailMinIndex: Int): Double? {
         val first = pageAt(head, 0) ?: return null
         val payload = first.payloadOffset
         if (!head.matches(payload, "OpusHead") || payload + 12 > head.size) return null
         val preSkip = head.u16(payload + 10)
-        val lastGranule = lastGranule(tail, first.serial) ?: return null
+        val lastGranule = lastGranule(tail, first.serial, tailMinIndex) ?: return null
         val samples = lastGranule - preSkip
         return if (samples > 0) samples / GRANULE_RATE else null
     }
 
-    /** The granule of the last complete page of [serial] in [bytes] that finishes a packet. */
-    private fun lastGranule(bytes: ByteArray, serial: Int): Long? {
+    /** The granule of the last complete page of [serial] in [bytes] at or after [minIndex] that finishes a packet. */
+    private fun lastGranule(bytes: ByteArray, serial: Int, minIndex: Int): Long? {
         var index = bytes.size - PAGE_HEADER_SIZE
-        while (index >= 0) {
+        while (index >= minIndex) {
             val page = if (bytes.matches(index, "OggS")) pageAt(bytes, index) else null
             // A page that ends no packet carries granule -1; an earlier page of the stream holds the answer.
             if (page != null && page.serial == serial && page.granule >= 0 && page.end <= bytes.size) {

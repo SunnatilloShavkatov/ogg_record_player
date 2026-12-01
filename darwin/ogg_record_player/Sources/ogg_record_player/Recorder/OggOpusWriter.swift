@@ -53,16 +53,22 @@ class OggOpusWriter {
     }
     
     func write(pcmData: Data) {
-        let numberOfPCMSamples = pcmData.count / 2
+        pcmData.withUnsafeBytes { buffer in
+            guard let base = buffer.baseAddress else { return }
+            write(bytes: base, count: pcmData.count)
+        }
+    }
+
+    func write(bytes: UnsafeRawPointer, count: Int) {
+        let numberOfPCMSamples = count / MemoryLayout<opus_int16>.size
+        guard numberOfPCMSamples > 0 else { return }
         assert(numberOfPCMSamples < Int32.max)
-        pcmData.withUnsafeBytes { (buffer) -> Void in
-            let pcm = buffer.bindMemory(to: opus_int16.self).baseAddress
-            let result = ope_encoder_write(encoder, pcm, Int32(numberOfPCMSamples))
-            if result == OPE_OK {
-                samplesWritten += Int64(numberOfPCMSamples)
-            } else {
-                writeFailed = true
-            }
+        let pcm = bytes.assumingMemoryBound(to: opus_int16.self)
+        let result = ope_encoder_write(encoder, pcm, Int32(numberOfPCMSamples))
+        if result == OPE_OK {
+            samplesWritten += Int64(numberOfPCMSamples)
+        } else {
+            writeFailed = true
         }
     }
     

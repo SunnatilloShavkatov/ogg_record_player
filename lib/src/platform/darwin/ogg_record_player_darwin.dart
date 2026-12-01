@@ -249,19 +249,29 @@ class DarwinOggRecordPlayer extends OggRecordPlayerPlatform {
     OggRecordPlayerApi.setRecorderListenersForEngine(
       _engineId,
       canceled: ObjCBlock_ffiVoid_NSInteger_NSInteger.listener(
-        (int recorderId, int reason) =>
-            _recorderEvents.add(RecorderCanceledEvent(recorderId: recorderId, reason: reason)),
+        (int recorderId, int reason) => _emitRecorderEvent(
+          () => RecorderCanceledEvent(recorderId: recorderId, reason: reason),
+        ),
       ),
       startFailed: ObjCBlock_ffiVoid_NSInteger_NSString.listener(
-        (int recorderId, objc.NSString error) =>
-            _recorderEvents.add(RecorderStartFailedEvent(recorderId: recorderId, error: error.toDartString())),
+        (int recorderId, objc.NSString error) => _emitRecorderEvent(
+          () => RecorderStartFailedEvent(recorderId: recorderId, error: error.toDartString()),
+        ),
       ),
       finished: ObjCBlock_ffiVoid_NSInteger_NSInteger_NSData.listener(
-        (int recorderId, int durationMillis, objc.NSData waveform) => _recorderEvents.add(
-          RecorderFinishedEvent(recorderId: recorderId, duration: durationMillis, waveform: waveform.toList()),
+        (int recorderId, int durationMillis, objc.NSData waveform) => _emitRecorderEvent(
+          () => RecorderFinishedEvent(recorderId: recorderId, duration: durationMillis, waveform: waveform.toList()),
         ),
       ),
     );
+  }
+
+  void _emitRecorderEvent(RecorderEvent Function() build) {
+    try {
+      _recorderEvents.add(build());
+    } on Object {
+      // Dropped.
+    }
   }
 }
 

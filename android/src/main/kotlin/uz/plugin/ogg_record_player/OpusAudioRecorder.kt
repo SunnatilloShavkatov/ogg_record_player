@@ -1,14 +1,11 @@
 package uz.plugin.ogg_record_player
 
-import android.annotation.SuppressLint
 import android.content.Context
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
 import android.os.Handler
 import android.os.Looper
 import java.io.File
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
 
 class OpusAudioRecorder(
     ctx: Context,
@@ -16,9 +13,6 @@ class OpusAudioRecorder(
     private val callback: Callback? = null
 ) {
     companion object {
-        private const val SAMPLE_RATE = 16000
-        private const val BUFFER_SIZE_FACTOR = 2
-
         const val STATE_IDLE = 1
         const val STATE_RECORDING = 2
 
@@ -29,106 +23,91 @@ class OpusAudioRecorder(
         const val CANCEL_BUFFER_FAILED = 2
         const val CANCEL_UNUSABLE_RECORDING = 4
 
+        private const val MAX_POOLED_BUFFERS = 16
+
         init {
             runCatching { System.loadLibrary("ogg_record_player_plugin") }
         }
     }
 
-    private var audioRecord: AudioRecord? = null
-
-    private var recordBufferSize: Int = maxOf(
-        AudioRecord.getMinBufferSize(
-            SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT
-        ),
-        1024
-    )
-
+    private val input = RecorderInput()
     private val waveformSampler = WaveformSampler()
 
     // Read buffers travel to the encoding thread; it hands them back here instead of leaving them to the GC.
     private val bufferPool = ConcurrentLinkedQueue<ShortArray>()
-    private var recordTimeCount = 0L
+    private var totalEncodedSamples = 0L
     @Volatile private var callStop = false
-    @Volatile private var isStopping = false
+    @Volatile private var cancelEncoding = false
+    private val stopping = AtomicBoolean(false)
     @Volatile private var isStopped = false
     @Volatile private var nativeHandle: Long = 0L
 
+    @Volatile
     var instanceState: Int = STATE_IDLE
         private set
 
     private val queues = RecorderQueues()
-
-    private val isRunning: Boolean get() = !callStop && !isStopping && !isStopped
-
-    /**
-     * Aborts a start that never reached STATE_RECORDING: marks the recorder dead,
-     * reports [message] as a start failure (Dart's `startError`) and releases the
-     * worker threads so they are not leaked. Must be called on recordQueue.
-     */
-    private fun failStart(message: String) {
-        callStop = true
-        isStopping = true
-        isStopped = true
-        instanceState = STATE_IDLE
-        audioFocus.abandon()
-        mainHandler.post {
-            callback?.onStartFailed(message)
-        }
-        queues.shutdown()
-    }
-
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val isRunning: Boolean get() = !callStop && !stopping.get() && !isStopped
 
     // Losing the focus ends the recording; only the loss that actually does reports it, a stop already underway
     // answers itself.
     private val audioFocus = RecorderAudioFocus(ctx, mainHandler) {
-        if (stopRecording(AudioEndStatus.CANCEL)) {
-            callback?.onCancel(CANCEL_AUDIO_SESSION_INTERRUPTED)
-        }
+        stopRecording(AudioEndStatus.CANCEL, CANCEL_AUDIO_SESSION_INTERRUPTED)
     }
+
+    /** `false` once a stop was requested; a new recording then needs a new instance. */
+    val isActive: Boolean get() = !stopping.get()
 
     private val recordRunnable: Runnable by lazy {
         Runnable recordRunnable@{
             if (!isRunning) return@recordRunnable
-            audioRecord?.let { audioRecord ->
-                val shortArray = bufferPool.poll() ?: ShortArray(recordBufferSize)
-                val len = audioRecord.read(shortArray, 0, shortArray.size)
-                if (len > 0 && !callStop) {
-                    waveformSampler.add(shortArray, len)
-
-                    queues.fileEncoding.postRunnable(
-                        Runnable encodingRunnable@{
-                            if (callStop) return@encodingRunnable
-                            val handle = nativeHandle
-                            if (handle != 0L) {
-                                val written = writeFrame(handle, shortArray, len)
-                                bufferPool.offer(shortArray)
-                                if (written != 0) {
-                                    // The encoder rejected audio (e.g. the disk is full): the file would be cut short.
-                                    cancelUnusable()
-                                    return@encodingRunnable
-                                }
-                                recordTimeCount += len / 16
-
-                                if (recordTimeCount >= MAX_RECORD_DURATION) {
-                                    stopRecording(AudioEndStatus.SEND)
-                                }
-                            }
+            val shortArray = bufferPool.poll() ?: ShortArray(input.chunkShorts)
+            val len = input.read(shortArray)
+            if (len > 0 && !callStop) {
+                waveformSampler.add(shortArray, len)
+                queues.fileEncoding.postRunnable(
+                    Runnable encodingRunnable@{
+                        if (cancelEncoding) return@encodingRunnable
+                        val handle = nativeHandle
+                        if (handle == 0L) return@encodingRunnable
+                        val written = writeFrame(handle, shortArray, len)
+                        if (bufferPool.size < MAX_POOLED_BUFFERS) {
+                            bufferPool.offer(shortArray)
                         }
-                    )
-                    if (isRunning) {
-                        queues.record.postRunnable(recordRunnable)
+                        if (written != 0) {
+                            // The encoder rejected audio (e.g. the disk is full): the file would be cut short.
+                            stopRecording(AudioEndStatus.CANCEL, CANCEL_UNUSABLE_RECORDING)
+                            return@encodingRunnable
+                        }
+                        totalEncodedSamples += len
+                        val durationMs = totalEncodedSamples * 1000L / RecorderInput.SAMPLE_RATE
+                        if (durationMs >= MAX_RECORD_DURATION) {
+                            stopRecording(AudioEndStatus.SEND)
+                        }
                     }
-                } else if (isRunning) {
-                    // The microphone stopped delivering audio (e.g. taken by another app). Nothing else
-                    // reports this, so Dart's stop() would wait for an event that never comes.
-                    stopRecording(AudioEndStatus.CANCEL)
-                    mainHandler.post { callback?.onCancel(CANCEL_BUFFER_FAILED) }
+                )
+                if (isRunning) {
+                    queues.record.postRunnable(recordRunnable)
                 }
+            } else if (isRunning) {
+                // The microphone stopped delivering audio (e.g. taken by another app). Nothing else
+                // reports this, so Dart's stop() would wait for an event that never comes.
+                stopRecording(AudioEndStatus.CANCEL, CANCEL_BUFFER_FAILED)
             }
         }
+    }
+
+    private fun failStart(message: String) {
+        callStop = true
+        cancelEncoding = true
+        stopping.set(true)
+        isStopped = true
+        instanceState = STATE_IDLE
+        audioFocus.abandon()
+        mainHandler.post { callback?.onStartFailed(message) }
+        queues.shutdown()
     }
 
     private fun closeNativeEncoder() {
@@ -137,28 +116,26 @@ class OpusAudioRecorder(
         if (handle != 0L) stopRecord(handle)
     }
 
-    /** Releases whatever a failed start had already opened, drops the partial file and reports [message]. */
     private fun abortStart(message: String) {
         runCatching {
             closeNativeEncoder()
-            audioRecord?.release()
+            input.release()
         }
-        audioRecord = null
         recordingAudioFile.delete()
         failStart(message)
     }
 
-    @SuppressLint("MissingPermission")
     private val recodeStartRunnable = Runnable {
-        if (audioRecord != null || isStopping || isStopped) {
+        if (stopping.get() || isStopped) {
             return@Runnable
         }
-
         if (!audioFocus.request()) {
             failStart("The audio focus is held by a call or another app")
             return@Runnable
         }
-
+        if (stopping.get() || isStopped) {
+            return@Runnable
+        }
         try {
             // Inside the try: a missing or unwritable directory throws here, and an exception escaping
             // this runnable would kill the app from the worker thread.
@@ -172,86 +149,54 @@ class OpusAudioRecorder(
                 return@Runnable
             }
             nativeHandle = handle
-
-            audioRecord = AudioRecord(
-                MediaRecorder.AudioSource.MIC,
-                SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                recordBufferSize * BUFFER_SIZE_FACTOR
-            )
-
-            if (audioRecord?.state != AudioRecord.STATE_INITIALIZED) {
-                abortStart("The microphone could not be initialized")
-                return@Runnable
+            when (val started = input.start { stopping.get() || isStopped }) {
+                is RecorderInput.StartResult.Failed -> {
+                    abortStart(started.message)
+                    return@Runnable
+                }
+                RecorderInput.StartResult.Cancelled -> return@Runnable
+                RecorderInput.StartResult.Started -> Unit
             }
             callStop = false
+            cancelEncoding = false
             waveformSampler.reset()
-            recordTimeCount = 0
-            audioRecord?.startRecording()
-
-            if (audioRecord?.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                abortStart("The microphone is in use by another app")
-                return@Runnable
-            }
+            totalEncodedSamples = 0L
             instanceState = STATE_RECORDING
         } catch (e: Throwable) {
             abortStart(e.localizedMessage ?: "Recording could not be started")
             return@Runnable
         }
-
         queues.record.postRunnable(recordRunnable)
     }
-
-    /** `false` once a stop was requested; a new recording then needs a new instance. */
-    val isActive: Boolean get() = !isStopping
 
     fun startRecording() {
         queues.record.postRunnable(recodeStartRunnable)
     }
 
-    /** Reports an unusable file as a cancel, unless a stop is already underway and will report its own outcome. */
-    private fun cancelUnusable() {
-        if (stopRecording(AudioEndStatus.CANCEL)) {
-            mainHandler.post { callback?.onCancel(CANCEL_UNUSABLE_RECORDING) }
-        }
-    }
-
     /** Returns `false` when a stop was already requested, so the caller must not report a second outcome. */
-    fun stopRecording(endStatus: AudioEndStatus): Boolean {
-        if (isStopping) return false
-        isStopping = true
-        callStop = true
+    fun stopRecording(endStatus: AudioEndStatus): Boolean = stopRecording(endStatus, cancelReason = null)
 
+    private fun stopRecording(endStatus: AudioEndStatus, cancelReason: Int?): Boolean {
+        if (!stopping.compareAndSet(false, true)) return false
+        callStop = true
+        if (endStatus == AudioEndStatus.CANCEL) {
+            cancelEncoding = true
+        }
         queues.record.cancelRunnable(recodeStartRunnable)
+        // Unblock any AudioRecord.read() waiting on hardware without waiting behind it on recordQueue.
+        input.stopAsync()
         queues.record.postRunnable(Runnable {
-            val audioRecord = audioRecord
-            if (audioRecord == null) {
-                stopRecordingInternal(endStatus)
-                return@Runnable
-            }
-            try {
-                if (audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
-                    audioRecord.stop()
-                }
-            } catch (e: Throwable) {
-                recordingAudioFile.delete()
-            }
-            stopRecordingInternal(endStatus)
+            stopRecordingInternal(endStatus, cancelReason)
         })
         return true
     }
 
-    private fun stopRecordingInternal(endStatus: AudioEndStatus) {
+    private fun stopRecordingInternal(endStatus: AudioEndStatus, cancelReason: Int?) {
         if (isStopped) return
         isStopped = true
         callStop = true
 
-        try {
-            audioRecord?.release()
-            audioRecord = null
-        } catch (ignore: Exception) {
-        }
+        input.release()
         audioFocus.abandon()
         instanceState = STATE_IDLE
 
@@ -267,11 +212,14 @@ class OpusAudioRecorder(
             val finalized = handle != 0L && stopRecord(handle)
             if (endStatus == AudioEndStatus.CANCEL) {
                 recordingAudioFile.delete()
+                if (cancelReason != null) {
+                    mainHandler.post { callback?.onCancel(cancelReason) }
+                }
             } else if (!finalized) {
                 recordingAudioFile.delete()
                 mainHandler.post { callback?.onCancel(CANCEL_UNUSABLE_RECORDING) }
             } else {
-                val duration = recordTimeCount
+                val duration = totalEncodedSamples * 1000L / RecorderInput.SAMPLE_RATE
                 val waveForm = getWaveform2(waveformSamples, waveformSamples.size)
                 mainHandler.post {
                     callback?.sendAudio(

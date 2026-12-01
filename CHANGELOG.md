@@ -1,3 +1,14 @@
+## 2.10.0
+
+### Fixed
+- **Dart:** `OggOpusRecorder.start()` and `stop()` now serialize pending transitions deterministically so back-to-back calls (such as `unawaited(start()); await stop();`) cannot start recording after `stop()` completes; `OggOpusPlayer.pause()` now waits for pending player creation, `getDuration()` returns `null` when disposed, and both platform adapters safely guard recorder event emissions.
+- **iOS:** replaced per-buffer `malloc` in the CoreAudio recording callback with a pre-allocated `PCMBufferPool`, moved `AudioQueueStop`/`AudioQueueDispose` teardown onto a dedicated background queue while retaining playback state during disposal, guarded playback timestamps against invalid sample times, and opened `OggOpusReader` off the main thread for URL/byte sources.
+- **Android:** extracted `RecorderInput` to serialize `AudioRecord` start/stop/release transitions and bound pooled PCM buffers, kept `OpusAudioRecorder` native JNI methods through R8 (`consumer-rules.pro`), bounded the in-memory `OggOpusDuration` tail search window, and parenthesized C `min`/`max` macros in `utils.h`.
+
+### Changed
+- **Dart:** reorganized `lib/src/` into `errors/`, `platform/`, `player/`, and `recorder/` modules (public exports in `lib/ogg_record_player.dart` remain unchanged).
+- Lowered package SDK floor to Dart `>=3.13.0` / Flutter `>=3.47.0`, and removed the unused `audio_session` dependency from the example app.
+
 ## 2.9.0
 
 ### Fixed

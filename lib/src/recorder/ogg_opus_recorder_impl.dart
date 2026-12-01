@@ -58,13 +58,31 @@ final class OggOpusRecorderPluginImpl extends OggOpusRecorder {
   /// The last [stop] call; a new recording writes the same file, so it starts only after this one finished.
   Future<void>? _pendingStop;
 
-  /// The start in progress; a second concurrent [start] joins it instead of replacing its [_stopCompleter].
+  /// The start in progress; a second concurrent [start] joins it when no [stop] was queued after it.
   Future<void>? _pendingStart;
 
-  @override
-  Future<void> start() => _pendingStart ??= _start().whenComplete(() => _pendingStart = null);
+  /// Distinguishes queuing order (`start -> stop` vs `stop -> start`) while earlier operations are still pending.
+  bool _lastQueuedWasStart = false;
 
-  Future<void> _start() async {
+  @override
+  Future<void> start() {
+    final Future<void>? activeStart = _pendingStart;
+    if (activeStart != null && _lastQueuedWasStart) {
+      return activeStart;
+    }
+    // Captured synchronously before any await so a stop() called afterward does not block this start().
+    final Future<void>? previousStop = _pendingStop;
+    _lastQueuedWasStart = true;
+    late final Future<void> pending;
+    pending = _start(previousStop).whenComplete(() {
+      if (identical(_pendingStart, pending)) {
+        _pendingStart = null;
+      }
+    });
+    return _pendingStart = pending;
+  }
+
+  Future<void> _start(Future<void>? previousStop) async {
     await _createCompleter.future;
     if (_disposed) {
       return;
@@ -76,13 +94,9 @@ final class OggOpusRecorderPluginImpl extends OggOpusRecorder {
       }
       return;
     }
-    final Future<void>? pendingStop = _pendingStop;
-    if (pendingStop != null) {
-      try {
-        await pendingStop;
-      } on OggOpusRecorderException {
-        // Already thrown to the caller of stop(); the new recording does not depend on it.
-      }
+    await _awaitPrevious(previousStop);
+    if (_disposed) {
+      return;
     }
     // A recorder can record again into the same path; the previous recording's results no longer apply.
     _stopCompleter = Completer<void>();
@@ -101,9 +115,25 @@ final class OggOpusRecorderPluginImpl extends OggOpusRecorder {
   }
 
   @override
-  Future<void> stop() => _pendingStop = _stop();
+  Future<void> stop() {
+    final Future<void>? activeStop = _pendingStop;
+    if (activeStop != null && !_lastQueuedWasStart) {
+      return activeStop;
+    }
+    // Captured synchronously before any await so an unawaited start() runs first before stopRecord is sent.
+    final Future<void>? previousStart = _pendingStart;
+    _lastQueuedWasStart = false;
+    late final Future<void> pending;
+    pending = _stop(previousStart).whenComplete(() {
+      if (identical(_pendingStop, pending)) {
+        _pendingStop = null;
+      }
+    });
+    return _pendingStop = pending;
+  }
 
-  Future<void> _stop() async {
+  Future<void> _stop(Future<void>? previousStart) async {
+    await _awaitPrevious(previousStart);
     await _createCompleter.future;
     // Captured before the native call: a start() waiting on this stop must not swap in its own completer.
     final Completer<void>? completer = _stopCompleter;
@@ -123,11 +153,27 @@ final class OggOpusRecorderPluginImpl extends OggOpusRecorder {
     }
     await completer?.future.timeout(
       stopTimeout,
-      onTimeout: () => throw const OggOpusRecorderException(
-        code: OggOpusRecorderException.stopTimeout,
-        message: 'The native recorder did not finish in time',
-      ),
+      onTimeout: () {
+        if (identical(_stopCompleter, completer)) {
+          _safeCompleteStop();
+        }
+        throw const OggOpusRecorderException(
+          code: OggOpusRecorderException.stopTimeout,
+          message: 'The native recorder did not finish in time',
+        );
+      },
     );
+  }
+
+  Future<void> _awaitPrevious(Future<void>? previous) async {
+    if (previous == null) {
+      return;
+    }
+    try {
+      await previous;
+    } on Object {
+      // Failure is already delivered to that operation's caller; the next queued operation proceeds cleanly.
+    }
   }
 
   @override

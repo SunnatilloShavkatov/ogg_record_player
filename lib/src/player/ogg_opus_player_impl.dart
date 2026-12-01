@@ -92,6 +92,7 @@ final class OggRecordPlayerPluginImpl extends OggOpusPlayer {
 
   @override
   Future<void> pause() async {
+    await _createCompleter.future;
     if (_playerId <= 0 || _disposed) {
       return;
     }
@@ -124,7 +125,7 @@ final class OggRecordPlayerPluginImpl extends OggOpusPlayer {
   @override
   Future<double?> getDuration() async {
     await _createCompleter.future;
-    if (_playerId <= 0) {
+    if (_playerId <= 0 || _disposed) {
       return null;
     }
     return _platform.getDuration(_playerId);
@@ -148,9 +149,12 @@ final class OggRecordPlayerPluginImpl extends OggOpusPlayer {
         message: 'Playback failed',
       );
     }
-    _positionStopwatch
-      ..reset()
-      ..start();
+    _positionStopwatch.reset();
+    if (event.state == PlayerState.playing) {
+      _positionStopwatch.start();
+    } else {
+      _positionStopwatch.stop();
+    }
     // Notify after the fields above so listeners read the fresh position.
     _playerState.value = event.state;
   }

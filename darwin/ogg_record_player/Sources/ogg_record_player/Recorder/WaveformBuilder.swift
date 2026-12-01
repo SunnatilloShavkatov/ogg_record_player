@@ -11,20 +11,28 @@ struct WaveformBuilder {
   private var currentPeakCount = 0
 
   mutating func append(pcmData: Data) {
-    let numberOfSamples = pcmData.count / MemoryLayout<Int16>.size
+    pcmData.withUnsafeBytes { (ptr: UnsafeRawBufferPointer) in
+      guard let base = ptr.baseAddress else { return }
+      append(bytes: base, count: pcmData.count)
+    }
+  }
+
+  mutating func append(bytes: UnsafeRawPointer, count: Int) {
+    let numberOfSamples = count / MemoryLayout<Int16>.size
     guard numberOfSamples > 0 else {
       return
     }
-    pcmData.withUnsafeBytes { (ptr: UnsafeRawBufferPointer) in
-      let samples = ptr.bindMemory(to: Int16.self)
-      for i in 0 ..< numberOfSamples {
-        currentPeak = max(currentPeak, Self.magnitude(of: samples[i]))
-        currentPeakCount += 1
-        if currentPeakCount >= peakSampleScope {
-          withUnsafeBytes(of: currentPeak) { peaks.append(contentsOf: $0) }
-          currentPeak = 0
-          currentPeakCount = 0
-        }
+    let samples = UnsafeBufferPointer(
+      start: bytes.assumingMemoryBound(to: Int16.self),
+      count: numberOfSamples
+    )
+    for i in 0 ..< numberOfSamples {
+      currentPeak = max(currentPeak, Self.magnitude(of: samples[i]))
+      currentPeakCount += 1
+      if currentPeakCount >= peakSampleScope {
+        withUnsafeBytes(of: currentPeak) { peaks.append(contentsOf: $0) }
+        currentPeak = 0
+        currentPeakCount = 0
       }
     }
   }

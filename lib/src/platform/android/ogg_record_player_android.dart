@@ -227,24 +227,26 @@ class AndroidOggRecordPlayer extends OggRecordPlayerPlatform with AndroidMicroph
     );
     final OggRecordPlayerApi$RecorderListener recorderListener = OggRecordPlayerApi$RecorderListener.implement(
       $OggRecordPlayerApi$RecorderListener(
-        onCanceled: (int recorderId, int reason) =>
-            _recorderEvents.add(RecorderCanceledEvent(recorderId: recorderId, reason: reason)),
-        onCanceled$async: true,
-        onStartFailed: (int recorderId, JString? error) => _recorderEvents.add(
-          RecorderStartFailedEvent(recorderId: recorderId, error: error?.toDartString(releaseOriginal: true) ?? ''),
+        onCanceled: (int recorderId, int reason) => _emitRecorderEvent(
+          () => RecorderCanceledEvent(recorderId: recorderId, reason: reason),
         ),
+        onCanceled$async: true,
+        onStartFailed: (int recorderId, JString? error) {
+          // Read first so the JNI string is released even when the payload below is malformed.
+          final String errorMessage = error?.toDartString(releaseOriginal: true) ?? '';
+          _emitRecorderEvent(() => RecorderStartFailedEvent(recorderId: recorderId, error: errorMessage));
+        },
         onStartFailed$async: true,
         onFinished: (int recorderId, int durationMillis, JByteArray? waveform) {
           // Released even when copying the waveform fails, so the JNI reference never outlives the event.
           try {
             final Int8List raw = waveform == null ? Int8List(0) : waveform.getRange(0, waveform.length);
-            _recorderEvents.add(
-              RecorderFinishedEvent(
-                recorderId: recorderId,
-                duration: durationMillis,
-                waveform: raw.buffer.asUint8List(raw.offsetInBytes, raw.length),
-              ),
+            final Uint8List bytes = raw.buffer.asUint8List(raw.offsetInBytes, raw.length);
+            _emitRecorderEvent(
+              () => RecorderFinishedEvent(recorderId: recorderId, duration: durationMillis, waveform: bytes),
             );
+          } on Object {
+            // Dropped.
           } finally {
             waveform?.release();
           }
@@ -259,6 +261,14 @@ class AndroidOggRecordPlayer extends OggRecordPlayerPlatform with AndroidMicroph
         (OggRecordPlayerApi$RecorderListener recorder) => OggRecordPlayerApi.setListeners(_engineId, player, recorder),
       ),
     );
+  }
+
+  void _emitRecorderEvent(RecorderEvent Function() build) {
+    try {
+      _recorderEvents.add(build());
+    } on Object {
+      // Dropped.
+    }
   }
 }
 
