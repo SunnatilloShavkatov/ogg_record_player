@@ -2,12 +2,12 @@
 
 ## What this repo is
 - Flutter federated plugin for **playback + recording** of Ogg Opus audio on **Android/iOS**.
-- Public API is tiny: `OggOpusPlayer`, `OggOpusRecorder`, `PlayerState`, `MicrophonePermission` in `lib/src/player.dart`, `lib/src/player_state.dart` and `lib/src/microphone_permission.dart`.
+- Public API is tiny: `OggOpusPlayer`, `OggOpusRecorder`, `PlayerState`, `MicrophonePermission` in `lib/src/player/ogg_opus_player.dart`, `lib/src/recorder/ogg_opus_recorder.dart`, `lib/src/player/player_state.dart` and `lib/src/recorder/microphone_permission.dart`.
 - Dart side is a platform adapter with **no method channel and no Pigeon**: Android calls Kotlin through JNI (`jni` + jnigen), iOS calls the Swift `@objc` API through the Objective-C runtime (FFI: ffigen + `package:objective_c`). Never add a `MethodChannel`/`EventChannel` back. Native platforms implement the actual audio stack.
 
 ## Architecture (read in this order)
-1. `lib/src/player.dart` (factory selection and API contract)
-2. `lib/src/player_plugin_impl.dart`, `lib/src/recorder_plugin_impl.dart`, `lib/src/platform_event_router.dart` (id handler maps, event handling)
+1. `lib/src/player/ogg_opus_player.dart` and `lib/src/recorder/ogg_opus_recorder.dart` (factory selection and API contract)
+2. `lib/src/player/ogg_opus_player_impl.dart`, `lib/src/recorder/ogg_opus_recorder_impl.dart`, `lib/src/platform/platform_event_router.dart` (id handler maps, event handling)
 3. `android/src/main/kotlin/uz/plugin/ogg_record_player/OggRecordPlayerPlugin.kt`
 4. `darwin/ogg_record_player/Sources/ogg_record_player/Api/OggRecordPlayerPlugin.swift`
 5. `example/lib/main.dart` (real usage patterns for session setup + lifecycle)
@@ -16,9 +16,9 @@
 - Android: `OggRecordPlayerApi.kt` (`android/src/main/kotlin/...`, a Kotlin `object` with `@JvmStatic` methods) is the only surface Dart sees: static methods plus callback interfaces (`PlayerListener`, `RecorderListener`, `CreateCallback`, `DurationCallback`, `DoneCallback`, `PermissionCallback`), primitives/`String`/`ByteArray` only; jnigen reads the compiled class, so run `cd example/android && ./gradlew :ogg_record_player:compileDebugKotlin` first (`tool/jnigen.dart` picks the freshest of the built-in-Kotlin and kotlin-android class dirs). All native Android code is Kotlin, no `.java` files. It forwards to `OggRecordPlayerHost.kt` (one host per engine id: create/listener calls take the caller's `PlatformDispatcher.instance.engineId`, 0 when unknown, and id calls go to the host that owns the id); `OggRecordPlayerPlugin.kt` is lifecycle only. Regenerate `lib/src/bindings/ogg_record_player_api.g.dart` with `dart run tool/jnigen.dart`; `consumer-rules.pro` keeps the facade through R8.
 - iOS: `OggRecordPlayerApi.swift` (`@objc(OggRecordPlayerApi)` class methods + blocks) is the surface; `OggRecordPlayerPlugin.swift` is lifecycle only; state lives in one `EngineScope` per engine (keyed by the registrar's engine id), and detaching frees only that scope. `darwin/ogg_record_player/Sources/ogg_record_player_c/ffi/ogg_record_player_api.h` is a hand-written ObjC view of it and **must match the Swift signatures exactly** (selectors, types, block signatures; a mismatch crashes at runtime). It stays out of `include/`. `dart run tool/ffigen.dart` generates `lib/src/bindings/ogg_record_player_darwin.g.dart` and the block wrapper `ffi/ogg_record_player_darwin.m` (compiled by the `ogg_record_player_c` SPM target).
 - Generated files are exempt from the 300-line rule; commit them after regenerating.
-- `lib/src/ogg_record_player_android.dart` / `ogg_record_player_darwin.dart` implement `OggRecordPlayerPlatform`; `OggRecordPlayerPlatform.instance` picks by platform. Listener callbacks are async so native never blocks on Dart. Host tests cannot load the native bindings: tests install a fake platform.
+- `lib/src/platform/android/ogg_record_player_android.dart` / `lib/src/platform/darwin/ogg_record_player_darwin.dart` implement `OggRecordPlayerPlatform`; `OggRecordPlayerPlatform.instance` picks by platform. Listener callbacks are async so native never blocks on Dart. Host tests cannot load the native bindings: tests install a fake platform.
 - Failures are reported through `createFrom*` callbacks as `(code, message, details)`; Android `startRecord` returns the error code (`PERMISSION_DENIED`) instead of throwing.
-- Microphone permission is the plugin's own (no `permission_handler`): `microphonePermission`, `requestMicrophonePermission` (async callback) and `openAppSettings` exist on both sides and return the shared codes `0` granted, `1` denied (Android only, prompt can show again), `2` permanently denied, `3` undetermined (`MicrophonePermission.fromRaw`). Android: `MicrophonePermission.kt`, the prompt needs the engine's activity (`ActivityAware`), so calls carry the engine id; Dart side is `ogg_record_player_android_permission.dart`. iOS: `OggRecordPlayerApi+Permission.swift`.
+- Microphone permission is the plugin's own (no `permission_handler`): `microphonePermission`, `requestMicrophonePermission` (async callback) and `openAppSettings` exist on both sides and return the shared codes `0` granted, `1` denied (Android only, prompt can show again), `2` permanently denied, `3` undetermined (`MicrophonePermission.fromRaw`). Android: `MicrophonePermission.kt`, the prompt needs the engine's activity (`ActivityAware`), so calls carry the engine id; Dart side is `lib/src/platform/android/ogg_record_player_android_permission.dart`. iOS: `OggRecordPlayerApi+Permission.swift`.
 
 ## Cross-platform contract (JNI/FFI method names, identical on both sides)
 - Dart → native methods: `createFromFile` (path), `createFromUrl` (http/https string), `createFromBytes` (`Uint8List`), `play`, `pause`, `stop`, `getDuration`, `setPlaybackSpeed`, `warmUp`, `createRecorder`, `startRecord`, `stopRecord`, `destroyRecorder`, `microphonePermission`, `requestMicrophonePermission`, `openAppSettings`.
@@ -37,7 +37,7 @@
 - Downloads are capped at 32 MiB on both sides (`RemoteAudioLoader.MAX_BYTES` / `RemoteAudioLoader.maxBytes`) and fail as `IO_ERROR`. Keep the limits equal.
 - Downloads time out after 30 s without data and 120 s in total (`TOTAL_TIMEOUT_MS` / `timeoutIntervalForResource`), failing as `NETWORK_ERROR`. Keep them equal.
 - `createFrom*` failures use the same codes on both sides (`PlayerError` in Swift and Kotlin): `INVALID_ARGUMENT`, `FILE_NOT_FOUND`, `NETWORK_ERROR`, `HTTP_ERROR`, `INVALID_FILE`, `IO_ERROR`, `UNKNOWN`. Dart maps them to `OggOpusPlayerException`; recorder failures map to `OggOpusRecorderException`.
-- Dart layering: `OggRecordPlayerPlatform` (platform interface) → `AndroidOggRecordPlayer` / `DarwinOggRecordPlayer` (the only places touching the native bindings, convert native failures to exceptions) → `player_plugin_impl.dart` / `recorder_plugin_impl.dart` (public classes) with `platform_event_router.dart` (one event subscription routed by id).
+- Dart layering: `OggRecordPlayerPlatform` (platform interface) → `AndroidOggRecordPlayer` / `DarwinOggRecordPlayer` (the only places touching the native bindings, convert native failures to exceptions) → `ogg_opus_player_impl.dart` / `ogg_opus_recorder_impl.dart` (public classes) with `platform_event_router.dart` (one event subscription routed by id).
 
 ## Platform implementation boundaries
 - Android playback uses Media3 ExoPlayer (`AudioPlayer.kt`), created lazily on the first `play` (or on `getDuration` when `OggOpusDuration` cannot read the duration from the container); don't create it eagerly per player again. Recording uses `AudioRecord` + JNI (`OpusAudioRecorder.kt` + `android/src/main/cpp/audio.c`; JNI externals must stay in that class, helpers are `RecorderAudioFocus`, `RecorderQueues`, `WaveformSampler`, `RecorderRegistry`).
@@ -49,7 +49,7 @@
 
 ## Critical behavior to preserve
 - Source files stay at 300 lines or fewer (Dart, Swift, Kotlin); split by responsibility before a file grows past that.
-- Dart player creation is async via `scheduleMicrotask`; state transitions depend on native callbacks (`lib/src/player_plugin_impl.dart`).
+- Dart player creation is async via `scheduleMicrotask`; state transitions depend on native callbacks (`lib/src/player/ogg_opus_player_impl.dart`).
 - `currentPosition` is extrapolated from the last callback's position + playback rate, timed with a Dart `Stopwatch` reset on each `onPlayerStateChanged`, rather than polling native every frame.
 - Recorder `stop()` waits for `onRecorderFinished` / `onRecorderCanceled` (`_stopCompleter`) before data is readable.
 - Waveform shape differs by platform: Android returns packed 5-bit data from C (`getWaveform2`), iOS returns 100 intensity bytes from Swift.

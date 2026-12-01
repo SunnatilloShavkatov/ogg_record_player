@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:audio_session/audio_session.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ogg_record_player/ogg_record_player.dart';
 import 'package:ogg_record_player_example/example_page.dart';
@@ -12,7 +11,6 @@ Future<void> main() async {
   final Directory tempDir = await getTemporaryDirectory();
   final Directory workDir = Directory.fromUri(tempDir.uri.resolve('ogg_record_player/'));
   await workDir.create(recursive: true);
-  final AudioSession session = await AudioSession.instance;
   unawaited(OggOpusPlayer.warmUp());
   runApp(
     MaterialApp(
@@ -22,7 +20,7 @@ Future<void> main() async {
         scaffoldBackgroundColor: const Color(0xFFF5F4F8),
         useMaterial3: true,
       ),
-      home: ExamplePage(workDir: workDir, session: session),
+      home: ExamplePage(workDir: workDir),
     ),
   );
 }

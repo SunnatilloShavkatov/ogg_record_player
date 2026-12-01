@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ogg_record_player/ogg_record_player.dart';
-import 'package:ogg_record_player/src/native_results.dart';
-import 'package:ogg_record_player/src/player.dart' show isRemoteAudioPath;
+import 'package:ogg_record_player/src/platform/native_results.dart';
+import 'package:ogg_record_player/src/player/ogg_opus_player.dart' show isRemoteAudioPath;
 
 void main() {
   test('native state codes map to PlayerState', () {

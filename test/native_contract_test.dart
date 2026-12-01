@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ogg_record_player/ogg_record_player.dart';
-import 'package:ogg_record_player/src/player_plugin_impl.dart';
+import 'package:ogg_record_player/src/player/ogg_opus_player_impl.dart';
+import 'package:ogg_record_player/src/recorder/ogg_opus_recorder_impl.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 /// Ids are never reused: the plugin keeps its player and recorder maps for the whole test file.

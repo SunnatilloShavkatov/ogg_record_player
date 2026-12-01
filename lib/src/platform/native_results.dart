@@ -1,4 +1,4 @@
-import 'package:ogg_record_player/src/ogg_opus_exception.dart';
+import 'package:ogg_record_player/src/errors/ogg_opus_exception.dart';
 
 /// The duration a native `getDuration` answer stands for: null when the native side does not know it, so a real
 /// zero-second duration stays distinct from missing metadata.

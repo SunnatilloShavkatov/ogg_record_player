@@ -1,5 +1,5 @@
-import 'package:ogg_record_player/src/ogg_record_player_platform_interface.dart';
-import 'package:ogg_record_player/src/platform_events.dart';
+import 'package:ogg_record_player/src/platform/ogg_record_player_platform_interface.dart';
+import 'package:ogg_record_player/src/platform/platform_events.dart';
 
 /// Event handlers of the live players and recorders, by native id.
 final Map<int, void Function(PlayerStateEvent event)> playerEventHandlers = <int, void Function(PlayerStateEvent)>{};

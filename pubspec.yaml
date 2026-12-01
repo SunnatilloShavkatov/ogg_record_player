@@ -12,8 +12,8 @@ topics:
   - voice-message
 
 environment:
-  sdk: ">=3.14.0 <4.0.0"
-  flutter: ">=3.50.0"
+  sdk: ">=3.13.0 <4.0.0"
+  flutter: ">=3.47.0"
 
 dependencies:
   flutter:
@@ -23,11 +23,11 @@ dependencies:
   plugin_platform_interface: ^2.1.8
 
 dev_dependencies:
-  analysis_lints: ^1.1.1
+  analysis_lints: ^1.2.0
   ffigen: ^23.0.0
   flutter_test:
     sdk: flutter
-  jnigen: ^1.1.0
+  jnigen: ^1.1.1
 
 flutter:
   plugin:

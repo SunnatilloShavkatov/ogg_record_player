@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:audio_session/audio_session.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -60,7 +59,7 @@ Future<PlayerState> settled(OggOpusPlayer player, {Duration timeout = const Dura
 
 Future<void> delay(Duration duration) => Future<void>.delayed(duration);
 
-/// Grants the microphone through the plugin's system prompt and prepares the iOS audio session for recording.
+/// Grants the microphone through the plugin's system prompt.
 Future<void> grantMicrophone(PatrolIntegrationTester $) async {
   final Future<MicrophonePermission> request = OggOpusRecorder.requestPermission();
   if (await $.platform.mobile.isPermissionDialogVisible(timeout: const Duration(seconds: 5))) {
@@ -75,16 +74,6 @@ Future<void> grantMicrophone(PatrolIntegrationTester $) async {
     }
   }
   expect(await request, MicrophonePermission.granted);
-  if (Platform.isIOS) {
-    final AudioSession session = await AudioSession.instance;
-    await session.configure(
-      const AudioSessionConfiguration(
-        avAudioSessionCategory: AVAudioSessionCategory.playAndRecord,
-        avAudioSessionCategoryOptions: AVAudioSessionCategoryOptions.defaultToSpeaker,
-        avAudioSessionMode: AVAudioSessionMode.spokenAudio,
-      ),
-    );
-  }
 }
 
 /// Records [length] into a fresh file and returns the stopped recorder's results.

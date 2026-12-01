@@ -1,10 +1,10 @@
 import 'dart:io' show Platform;
 import 'dart:typed_data';
 
-import 'package:ogg_record_player/src/microphone_permission.dart';
-import 'package:ogg_record_player/src/ogg_record_player_android.dart';
-import 'package:ogg_record_player/src/ogg_record_player_darwin.dart';
-import 'package:ogg_record_player/src/platform_events.dart';
+import 'package:ogg_record_player/src/platform/android/ogg_record_player_android.dart';
+import 'package:ogg_record_player/src/platform/darwin/ogg_record_player_darwin.dart';
+import 'package:ogg_record_player/src/platform/platform_events.dart';
+import 'package:ogg_record_player/src/recorder/microphone_permission.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 /// The native side of `OggOpusPlayer` and `OggOpusRecorder`: one integer id per native instance, and the

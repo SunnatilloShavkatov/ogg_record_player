@@ -1,17 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:audio_session/audio_session.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ogg_record_player/ogg_record_player.dart';
 import 'package:ogg_record_player_example/player_controls.dart';
 import 'package:ogg_record_player_example/player_examples.dart';
 
 class RecorderExample extends StatefulWidget {
-  const new({super.key, required this.dir, required this.session});
+  const new({super.key, required this.dir});
 
   final Directory dir;
-  final AudioSession session;
 
   @override
   State<RecorderExample> createState() => _RecorderExampleState();
@@ -28,13 +26,6 @@ class _RecorderExampleState extends State<RecorderExample> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     }
-  }
-
-  Future<void> _deactivateSession() async {
-    await widget.session.setActive(
-      false,
-      avAudioSessionSetActiveOptions: AVAudioSessionSetActiveOptions.notifyOthersOnDeactivation,
-    );
   }
 
   Future<void> _startRecording() async {
@@ -57,21 +48,10 @@ class _RecorderExampleState extends State<RecorderExample> {
       final String path = File.fromUri(widget.dir.uri.resolve('recording_${DateTime.now().microsecondsSinceEpoch}.ogg'))
           .path;
       await File(path).create(recursive: true);
-      await widget.session.configure(
-        const AudioSessionConfiguration(
-          avAudioSessionCategory: AVAudioSessionCategory.playAndRecord,
-          avAudioSessionCategoryOptions: AVAudioSessionCategoryOptions.allowBluetooth,
-          avAudioSessionMode: AVAudioSessionMode.spokenAudio,
-        ),
-      );
-      if (!await widget.session.setActive(true)) {
-        throw StateError('Audio session could not be activated');
-      }
       recorder = OggOpusRecorder(path);
       await recorder.start();
       if (!mounted) {
         await recorder.dispose();
-        await _deactivateSession();
         return;
       }
       _stopwatch
@@ -88,7 +68,6 @@ class _RecorderExampleState extends State<RecorderExample> {
       });
     } on Object catch (error) {
       await recorder?.dispose();
-      await _deactivateSession();
       _showError('Recording failed to start: $error');
     } finally {
       if (mounted) {
@@ -119,7 +98,6 @@ class _RecorderExampleState extends State<RecorderExample> {
       _showError('Recording failed: $error');
     } finally {
       await recorder.dispose();
-      await _deactivateSession();
       if (mounted) {
         setState(() {
           _recorder = null;

@@ -1,15 +1,13 @@
 import 'dart:io';
 
-import 'package:audio_session/audio_session.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ogg_record_player_example/player_examples.dart';
 import 'package:ogg_record_player_example/recorder_example.dart';
 
 class ExamplePage extends StatelessWidget {
-  const new({super.key, required this.workDir, required this.session});
+  const new({super.key, required this.workDir});
 
   final Directory workDir;
-  final AudioSession session;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -40,7 +38,7 @@ class ExamplePage extends StatelessWidget {
                   icon: Icons.mic_none_rounded,
                   title: 'Voice recorder',
                   subtitle: 'Record a voice note and listen back.',
-                  child: RecorderExample(dir: workDir, session: session),
+                  child: RecorderExample(dir: workDir),
                 ),
               ],
             ),

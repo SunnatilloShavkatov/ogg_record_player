@@ -5,11 +5,11 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'package:objective_c/objective_c.dart' as objc;
 import 'package:ogg_record_player/src/bindings/ogg_record_player_darwin.g.dart';
-import 'package:ogg_record_player/src/microphone_permission.dart';
-import 'package:ogg_record_player/src/native_results.dart';
-import 'package:ogg_record_player/src/ogg_opus_exception.dart';
-import 'package:ogg_record_player/src/ogg_record_player_platform_interface.dart';
-import 'package:ogg_record_player/src/platform_events.dart';
+import 'package:ogg_record_player/src/errors/ogg_opus_exception.dart';
+import 'package:ogg_record_player/src/platform/native_results.dart';
+import 'package:ogg_record_player/src/platform/ogg_record_player_platform_interface.dart';
+import 'package:ogg_record_player/src/platform/platform_events.dart';
+import 'package:ogg_record_player/src/recorder/microphone_permission.dart';
 
 /// [OggRecordPlayerPlatform] over the Objective-C runtime: Dart calls `OggRecordPlayerApi` (Swift, `@objc`)
 /// directly, with no method channel. Results and events are listener blocks, which may fire on any thread and

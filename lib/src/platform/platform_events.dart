@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:ogg_record_player/src/player_state.dart';
+import 'package:ogg_record_player/src/player/player_state.dart';
 
 /// A native player reported a new state (`onPlayerStateChanged`).
 final class PlayerStateEvent {

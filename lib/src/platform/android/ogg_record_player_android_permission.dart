@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:ogg_record_player/src/bindings/ogg_record_player_api.g.dart';
-import 'package:ogg_record_player/src/microphone_permission.dart';
-import 'package:ogg_record_player/src/native_results.dart';
-import 'package:ogg_record_player/src/ogg_record_player_android.dart' show handOver;
-import 'package:ogg_record_player/src/ogg_record_player_platform_interface.dart';
+import 'package:ogg_record_player/src/platform/android/ogg_record_player_android.dart' show handOver;
+import 'package:ogg_record_player/src/platform/native_results.dart';
+import 'package:ogg_record_player/src/platform/ogg_record_player_platform_interface.dart';
+import 'package:ogg_record_player/src/recorder/microphone_permission.dart';
 
 /// The microphone permission over JNI. The prompt needs the calling engine's activity, so calls carry its id.
 mixin AndroidMicrophonePermission on OggRecordPlayerPlatform {

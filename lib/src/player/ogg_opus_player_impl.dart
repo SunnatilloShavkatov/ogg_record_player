@@ -1,14 +1,12 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:ogg_record_player/src/ogg_opus_exception.dart';
-import 'package:ogg_record_player/src/ogg_record_player_platform_interface.dart';
-import 'package:ogg_record_player/src/platform_event_router.dart';
-import 'package:ogg_record_player/src/platform_events.dart';
-import 'package:ogg_record_player/src/player.dart';
-import 'package:ogg_record_player/src/player_state.dart';
-
-export 'package:ogg_record_player/src/recorder_plugin_impl.dart';
+import 'package:ogg_record_player/src/errors/ogg_opus_exception.dart';
+import 'package:ogg_record_player/src/platform/ogg_record_player_platform_interface.dart';
+import 'package:ogg_record_player/src/platform/platform_event_router.dart';
+import 'package:ogg_record_player/src/platform/platform_events.dart';
+import 'package:ogg_record_player/src/player/ogg_opus_player.dart';
+import 'package:ogg_record_player/src/player/player_state.dart';
 
 OggRecordPlayerPlatform get _platform => OggRecordPlayerPlatform.instance;
 

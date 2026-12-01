@@ -130,15 +130,15 @@ your app (Android network security config, iOS App Transport Security).
 When a player cannot be created, `state` becomes `PlayerState.error` and `error` holds an
 `OggOpusPlayerException` whose `code` is the same on every platform:
 
-| Code              | Meaning                                                      |
-|-------------------|--------------------------------------------------------------|
-| `INVALID_ARGUMENT`| Empty path or bytes, or a URL that is not http/https         |
-| `FILE_NOT_FOUND`  | The local file does not exist                                |
-| `NETWORK_ERROR`   | No connection, timeout, TLS or DNS failure                   |
-| `HTTP_ERROR`      | The server answered with a non-2xx status                    |
-| `INVALID_FILE`    | File, download or bytes are not an Ogg Opus stream           |
-| `IO_ERROR`        | Audio data could not be read because of an I/O error         |
-| `UNKNOWN`         | Anything else                                                |
+| Code               | Meaning                                              |
+|--------------------|------------------------------------------------------|
+| `INVALID_ARGUMENT` | Empty path or bytes, or a URL that is not http/https |
+| `FILE_NOT_FOUND`   | The local file does not exist                        |
+| `NETWORK_ERROR`    | No connection, timeout, TLS or DNS failure           |
+| `HTTP_ERROR`       | The server answered with a non-2xx status            |
+| `INVALID_FILE`     | File, download or bytes are not an Ogg Opus stream   |
+| `IO_ERROR`         | Audio data could not be read because of an I/O error |
+| `UNKNOWN`          | Anything else                                        |
 
 ```dart
 player.state.addListener(() {

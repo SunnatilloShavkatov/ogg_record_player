@@ -4,11 +4,11 @@ import 'dart:ui' show PlatformDispatcher;
 
 import 'package:jni/jni.dart';
 import 'package:ogg_record_player/src/bindings/ogg_record_player_api.g.dart';
-import 'package:ogg_record_player/src/native_results.dart';
-import 'package:ogg_record_player/src/ogg_opus_exception.dart';
-import 'package:ogg_record_player/src/ogg_record_player_android_permission.dart';
-import 'package:ogg_record_player/src/ogg_record_player_platform_interface.dart';
-import 'package:ogg_record_player/src/platform_events.dart';
+import 'package:ogg_record_player/src/errors/ogg_opus_exception.dart';
+import 'package:ogg_record_player/src/platform/android/ogg_record_player_android_permission.dart';
+import 'package:ogg_record_player/src/platform/native_results.dart';
+import 'package:ogg_record_player/src/platform/ogg_record_player_platform_interface.dart';
+import 'package:ogg_record_player/src/platform/platform_events.dart';
 
 /// [OggRecordPlayerPlatform] over JNI: Dart calls `OggRecordPlayerApi` directly, with no method channel. Callbacks
 /// are asynchronous listeners, so Kotlin never blocks on Dart, and arrive as events on the two streams.
