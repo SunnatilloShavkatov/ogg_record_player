@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "uz.plugin.ogg_record_player"
-version = "2.10.0"
+version = "2.11.0"
 
 android {
     namespace = "uz.plugin.ogg_record_player"
@@ -26,7 +26,6 @@ android {
     }
 }
 
-
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
@@ -38,4 +37,7 @@ dependencies {
 
     implementation("androidx.media3:media3-exoplayer:$mediaVersion")
     implementation("androidx.media3:media3-common:$mediaVersion")
+    implementation("androidx.media3:media3-datasource:$mediaVersion")
+    implementation("androidx.media3:media3-extractor:$mediaVersion")
+    implementation("androidx.annotation:annotation:1.9.1")
 }

@@ -1,10 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ogg_record_player/ogg_record_player.dart';
 import 'package:ogg_record_player/src/player/ogg_opus_player_impl.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 /// Host tests cannot load the native bindings, so the platform is a stand-in with no events.
-final class _IdlePlatform extends OggRecordPlayerPlatform with MockPlatformInterfaceMixin {
+final class _IdlePlatform extends OggRecordPlayerPlatform {
   @override
   Stream<PlayerStateEvent> get playerStateChanges => const Stream<PlayerStateEvent>.empty();
 

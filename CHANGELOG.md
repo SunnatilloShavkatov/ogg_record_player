@@ -1,3 +1,12 @@
+## 2.11.0
+
+### Changed
+- **Dart:** removed the `plugin_platform_interface` dependency; `OggRecordPlayerPlatform` is a plain abstract class with a settable static `instance`. Added `ffi` as a direct dependency (used by the generated Darwin bindings).
+- **Android:** declared `media3-datasource`, `media3-extractor` and `androidx.annotation` explicitly instead of relying on transitive dependencies, dropped `package=` from the plugin manifest (the namespace lives in `build.gradle.kts`), and regenerated the JNI bindings with jnigen 1.1.1.
+
+### Fixed
+- **Android:** `createFrom*` failure strings are now released even when the callback answers after the Dart future already completed.
+
 ## 2.10.0
 
 ### Fixed

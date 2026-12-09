@@ -2,9 +2,8 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:ogg_record_player/ogg_record_player.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
-final class FakeOggRecordPlayerPlatform extends OggRecordPlayerPlatform with MockPlatformInterfaceMixin {
+final class FakeOggRecordPlayerPlatform extends OggRecordPlayerPlatform {
   final StreamController<PlayerStateEvent> _playerEvents = StreamController<PlayerStateEvent>.broadcast(sync: true);
   final StreamController<RecorderEvent> _recorderEvents = StreamController<RecorderEvent>.broadcast(sync: true);
 

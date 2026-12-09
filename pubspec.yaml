@@ -1,5 +1,5 @@
 name: ogg_record_player
-version: 2.10.0
+version: 2.11.0
 description: "Play and record Ogg Opus audio on Android and iOS with a simple Flutter API."
 homepage: https://github.com/SunnatilloShavkatov/ogg_record_player
 repository: https://github.com/SunnatilloShavkatov/ogg_record_player
@@ -19,8 +19,8 @@ dependencies:
   flutter:
     sdk: flutter
   jni: ^1.2.1
+  ffi: ^2.2.0
   objective_c: ^9.6.4
-  plugin_platform_interface: ^2.1.8
 
 dev_dependencies:
   analysis_lints: ^1.2.0

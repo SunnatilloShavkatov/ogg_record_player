@@ -167,14 +167,14 @@ class AndroidOggRecordPlayer extends OggRecordPlayerPlatform with AndroidMicroph
           },
           onCreated$async: true,
           onFailed: (JString? code, JString? message, JString? details) {
+            // Converted before the completion check so the references are released even on a late answer.
+            final OggOpusPlayerException error = OggOpusPlayerException(
+              code: code?.toDartString(releaseOriginal: true) ?? OggOpusPlayerException.unknown,
+              message: message?.toDartString(releaseOriginal: true) ?? '',
+              details: details?.toDartString(releaseOriginal: true),
+            );
             if (!completer.isCompleted) {
-              completer.completeError(
-                OggOpusPlayerException(
-                  code: code?.toDartString(releaseOriginal: true) ?? OggOpusPlayerException.unknown,
-                  message: message?.toDartString(releaseOriginal: true) ?? '',
-                  details: details?.toDartString(releaseOriginal: true),
-                ),
-              );
+              completer.completeError(error);
             }
           },
           onFailed$async: true,

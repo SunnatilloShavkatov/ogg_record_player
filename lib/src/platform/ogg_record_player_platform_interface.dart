@@ -5,26 +5,13 @@ import 'package:ogg_record_player/src/platform/android/ogg_record_player_android
 import 'package:ogg_record_player/src/platform/darwin/ogg_record_player_darwin.dart';
 import 'package:ogg_record_player/src/platform/platform_events.dart';
 import 'package:ogg_record_player/src/recorder/microphone_permission.dart';
-import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 /// The native side of `OggOpusPlayer` and `OggOpusRecorder`: one integer id per native instance, and the
 /// callbacks for every instance on two streams.
-abstract class OggRecordPlayerPlatform extends PlatformInterface {
-  /// Constructs an OggRecordPlayerPlatform.
-  new() : super(token: _token);
-
-  static final Object _token = Object();
-
-  static OggRecordPlayerPlatform _instance = Platform.isAndroid ? AndroidOggRecordPlayer() : DarwinOggRecordPlayer();
-
+abstract class OggRecordPlayerPlatform {
   /// The default instance to use: [AndroidOggRecordPlayer] on Android, [DarwinOggRecordPlayer] elsewhere,
   /// unless replaced, e.g. by a test.
-  static OggRecordPlayerPlatform get instance => _instance;
-
-  static set instance(OggRecordPlayerPlatform instance) {
-    PlatformInterface.verifyToken(instance, _token);
-    _instance = instance;
-  }
+  static OggRecordPlayerPlatform instance = Platform.isAndroid ? AndroidOggRecordPlayer() : DarwinOggRecordPlayer();
 
   /// State changes of every native player.
   Stream<PlayerStateEvent> get playerStateChanges {
