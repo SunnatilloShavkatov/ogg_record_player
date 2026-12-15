@@ -10,7 +10,6 @@ topics:
   - ogg
   - recorder
   - voice-message
-  - microphone
 
 environment:
   sdk: ">=3.13.0 <4.0.0"
