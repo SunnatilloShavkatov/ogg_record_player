@@ -1,3 +1,7 @@
+## 2.11.1
+
+- **Docs:** added a quick start and badges to the README, added `llms.txt` (usage guide for AI assistants), expanded the package description and topics.
+
 ## 2.11.0
 
 ### Changed

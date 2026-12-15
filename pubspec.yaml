@@ -1,5 +1,5 @@
 name: ogg_record_player
-version: 2.11.0
+version: 2.11.1
 description: "Record and play Ogg Opus voice messages on Android and iOS: file, URL or bytes playback, waveform data, built-in microphone permission. Native codecs, no method channel."
 homepage: https://github.com/SunnatilloShavkatov/ogg_record_player
 repository: https://github.com/SunnatilloShavkatov/ogg_record_player
