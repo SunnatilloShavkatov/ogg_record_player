@@ -1,0 +1,82 @@
+# ogg_record_player
+
+> Flutter plugin to play and record Ogg Opus audio (voice messages) on Android and iOS.
+> Native codecs, direct JNI / Objective-C calls (no method channel), built-in microphone permission.
+
+Package: https://pub.dev/packages/ogg_record_player
+Repo: https://github.com/SunnatilloShavkatov/ogg_record_player
+Import: `import 'package:ogg_record_player/ogg_record_player.dart';`
+Requires: Dart >=3.13, Flutter >=3.47, Android minSdk 26, iOS 15+. Other platforms throw `UnsupportedError`.
+
+## Setup (both are required)
+
+- iOS: Swift Package Manager only (no CocoaPods): `flutter config --enable-swift-package-manager`.
+  Add `NSMicrophoneUsageDescription` to Info.plist. Set the audio session category to `playAndRecord` before
+  recording (e.g. with `audio_session`); playback needs no session setup.
+- Android: nothing to declare (RECORD_AUDIO and INTERNET come from the plugin). Request the microphone
+  permission at runtime before `start()`. Plain `http://` needs cleartext allowed by the app.
+
+## Public API
+
+Player (create one per audio, always `dispose()`):
+- `OggOpusPlayer.file(File)`, `OggOpusPlayer.url(String)` (http/https), `OggOpusPlayer.bytes(Uint8List)`,
+  `OggOpusPlayer(String path)` (picks url/file by scheme)
+- `await player.play()`, `pause()`, `setPlaybackRate(0.5..2.0)`, `dispose()`
+- `player.state` is `ValueListenable<PlayerState>` (`error, idle, playing, paused, ended`); `player.error` is `OggOpusPlayerException?`
+- `player.currentPosition` (double seconds), `await player.getDuration()` -> `double?` (null = unknown, never 0 for unknown)
+- `OggOpusPlayer.warmUp()` optional, call early to avoid ~100 ms first-play delay on iOS
+
+Recorder:
+- `OggOpusRecorder(path)`, `await start()` (throws `OggOpusRecorderException`, e.g. `PERMISSION_DENIED`), `await stop()`
+- After `stop()` completes: `await duration()` (double seconds), `await getWaveformData()` (`List<int>`, format differs by platform)
+- `recorder.startError`, `await dispose()` (cancels an active recording and deletes the file)
+- Static: `OggOpusRecorder.permissionStatus()`, `requestPermission()`, `openAppSettings()`; `MicrophonePermission` has `granted`, `denied`, `permanentlyDenied`, `undetermined`, `canRequest`, `isGranted`
+
+## Typical code
+
+```dart
+if (await OggOpusRecorder.requestPermission() == MicrophonePermission.granted) {
+  final recorder = OggOpusRecorder(path);
+  await recorder.start();
+  await recorder.stop();
+  final seconds = await recorder.duration();
+  final waveform = await recorder.getWaveformData();
+  await recorder.dispose();
+}
+
+final player = OggOpusPlayer.file(File(path));
+player.state.addListener(() { /* PlayerState */ });
+await player.play();
+await player.dispose();
+```
+
+## Behaviour to know
+
+- Recording: 16 kHz mono, 16 kbps, stops by itself after 3 minutes.
+- A recording is cancelled (no file, duration 0.0, empty waveform) on phone call / other app taking audio,
+  lost input route, mic silence, or a file shorter than ~250 ms.
+- `stop()` throws `STOP_TIMEOUT` after 10 s if the native side never reports the file.
+- Same recorder can record again after `stop()`; the new recording replaces the file.
+- `play()` is ignored while a recording is active.
+- URL playback downloads into memory per player (no disk cache, max 32 MiB, 30 s idle / 120 s total timeout). Pass a fresh signed URL for each new player.
+- Player error codes (`OggOpusPlayerException.code`): INVALID_ARGUMENT, FILE_NOT_FOUND, NETWORK_ERROR, HTTP_ERROR, INVALID_FILE, IO_ERROR, UNKNOWN.
+
+## Rules for generated code
+
+- Do not add `permission_handler`; the plugin handles microphone permission itself.
+- Do not read `duration()` / `getWaveformData()` before `stop()` completes.
+- Always `dispose()` players and recorders.
+- Do not use CocoaPods instructions or a Podfile for this plugin.
+- Do not use a MethodChannel; there is none.
+
+## Troubleshooting
+
+- iOS build cannot find the plugin: Swift Package Manager not enabled.
+- `PERMISSION_DENIED` on `start()`: permission not granted; on iOS a refusal is permanent, send the user to `openAppSettings()`.
+- iOS records nothing / wrong route: audio session is not `playAndRecord`.
+- `INVALID_FILE`: input is not an Ogg Opus stream (must start with `OggS`).
+- Host unit tests cannot load native bindings; install a fake `OggRecordPlayerPlatform.instance`.
+
+## Contributing
+
+Read AGENTS.md (architecture, native API contract, regenerating JNI/FFI bindings).

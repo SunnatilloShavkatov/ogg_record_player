@@ -1,5 +1,7 @@
 # AGENTS.md
 
+Using this plugin in an app? Read [llms.txt](llms.txt). This file is for working on the plugin itself.
+
 ## What this repo is
 - Flutter federated plugin for **playback + recording** of Ogg Opus audio on **Android/iOS**.
 - Public API is tiny: `OggOpusPlayer`, `OggOpusRecorder`, `PlayerState`, `MicrophonePermission` in `lib/src/player/ogg_opus_player.dart`, `lib/src/recorder/ogg_opus_recorder.dart`, `lib/src/player/player_state.dart` and `lib/src/recorder/microphone_permission.dart`.

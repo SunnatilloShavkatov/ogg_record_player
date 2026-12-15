@@ -1,10 +1,16 @@
 # ogg_record_player
 
-A Flutter plugin for **playing** and **recording** Ogg Opus audio on Android and iOS.
+[![pub package](https://img.shields.io/pub/v/ogg_record_player.svg)](https://pub.dev/packages/ogg_record_player)
+[![pub points](https://img.shields.io/pub/points/ogg_record_player)](https://pub.dev/packages/ogg_record_player/score)
+[![license](https://img.shields.io/github/license/SunnatilloShavkatov/ogg_record_player)](LICENSE)
 
-- `OggOpusPlayer` — play and pause `.ogg` Opus files, with playback-rate control.
-- `OggOpusRecorder` — record the microphone straight into an `.ogg` Opus file, with duration and
-  waveform data for voice-message UIs.
+**Record and play voice messages in Ogg Opus for Flutter (Android and iOS).** Small files
+(16 kHz mono, 16 kbps), a waveform for your chat UI, and native codecs: no method channel, no extra
+permission plugin.
+
+- `OggOpusPlayer`: play `.ogg` Opus from a file, a URL or bytes, with pause and playback speed.
+- `OggOpusRecorder`: record the microphone to an `.ogg` Opus file, with duration and waveform data.
+- Built-in microphone permission handling and typed errors (same codes on both platforms).
 
 | Platform | Supported | Minimum version |
 |----------|-----------|-----------------|
@@ -12,6 +18,34 @@ A Flutter plugin for **playing** and **recording** Ogg Opus audio on Android and
 | iOS      | ✅        | 15.0            |
 
 Other platforms throw `UnsupportedError`.
+
+## Quick start
+
+```dart
+import 'package:ogg_record_player/ogg_record_player.dart';
+
+// Record
+if (await OggOpusRecorder.requestPermission() == MicrophonePermission.granted) {
+  final recorder = OggOpusRecorder(path);
+  await recorder.start();
+  // ...
+  await recorder.stop();
+  final seconds = await recorder.duration();
+  final waveform = await recorder.getWaveformData();
+  await recorder.dispose();
+}
+
+// Play
+final player = OggOpusPlayer.file(File(path)); // or .url('https://...') / .bytes(bytes)
+await player.play();
+// ...
+await player.dispose();
+```
+
+Before it works: add the iOS microphone usage text and enable Swift Package Manager (see
+[Platform setup](#platform-setup)). More examples and edge cases are below.
+
+AI assistants and MCP tools: see [llms.txt](llms.txt).
 
 ## Installation
 
