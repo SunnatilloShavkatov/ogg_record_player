@@ -35,7 +35,8 @@ internal class WaveformSampler {
             var nextNum = 0f
             sampleStep = if (newPart > 0) len.toFloat() / newPart else 0f
             for (i in 0 until len) {
-                if (i == nextNum.toInt() && currNum < samples.size) {
+                // `while`: a buffer shorter than its share of the slots fills several of them with one sample.
+                while (i == nextNum.toInt() && currNum < samples.size) {
                     samples[currNum] = buffer[i]
                     nextNum += sampleStep
                     currNum++

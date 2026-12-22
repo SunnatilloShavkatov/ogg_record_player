@@ -62,10 +62,11 @@ extension OggOpusRecorder {
 
   func performCancel(for reason: CancelledReason, userInfo: [String: Any]? = nil, completion: (() -> Void)? = nil) {
     self.close()
+    // Before the session is released: the next recorder may use the same path.
+    try? FileManager.default.removeItem(atPath: self.path)
     #if os(iOS)
       try? AudioSession.shared.deactivate(client: self, notifyOthersOnDeactivation: true)
     #endif
-    try? FileManager.default.removeItem(atPath: self.path)
     DispatchQueue.main.async {
       self.delegate?.oggOpusRecorder(self, didCancelRecordingForReason: reason, userInfo: userInfo)
       completion?()

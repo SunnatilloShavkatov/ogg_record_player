@@ -1,3 +1,19 @@
+## 2.11.2
+
+### Changed
+- **Android:** Media3 1.11.1 → 1.11.2.
+- **Dart:** requires `jni` ^1.3.0.
+
+### Fixed
+- **iOS:** starting a recording into a directory that is missing or not writable crashed the app; it now reports a start failure.
+- **iOS:** playback and recording no longer stay refused until the app restarts when iOS never reports the end of an interruption, or when deactivating the audio session fails.
+- **iOS:** a player stops instead of staying `playing` after the media services restart.
+- **Android, iOS:** a recording whose last pages could not be written (e.g. the disk filled up) is canceled instead of being reported as finished or crashing the app.
+- **Android:** disposing a recorder no longer deletes the file of a new recorder that already records into the same path.
+- **Android:** a dismissed or canceled first microphone prompt is no longer reported as `permanentlyDenied`.
+- **Android:** the start of a short recording's waveform is no longer flat, an unexpected error while opening a file is reported instead of crashing the app, and a microphone that fails to start is released.
+- **Dart:** `OggOpusPlayer.error` is cleared once playback recovers.
+
 ## 2.11.1
 
 - **Docs:** added a quick start and badges to the README, added `llms.txt` (usage guide for AI assistants), expanded the package description and topics.

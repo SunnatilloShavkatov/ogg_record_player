@@ -58,7 +58,12 @@ internal class RecorderInput {
                 runCatching { candidate.release() }
                 return StartResult.Cancelled
             }
-            candidate.startRecording()
+            try {
+                candidate.startRecording()
+            } catch (e: IllegalStateException) {
+                runCatching { candidate.release() }
+                return StartResult.Failed(e.localizedMessage ?: "The microphone could not be started")
+            }
             if (candidate.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                 runCatching { candidate.release() }
                 return StartResult.Failed("The microphone is in use by another app")

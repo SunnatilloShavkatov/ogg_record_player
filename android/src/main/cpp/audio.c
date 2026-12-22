@@ -27,6 +27,11 @@ typedef struct OpusRecorderContext {
 // destroyed without drain and stopRecord() reports that the file is unusable.
 #define MIN_DRAIN_SAMPLES 4000
 
+// Returned by the bundled libopusenc 0.2.1, but missing from its older opusenc.h.
+#ifndef OPE_CLOSE_FAIL
+#define OPE_CLOSE_FAIL (-35)
+#endif
+
 static pthread_mutex_t g_registry_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t g_registry_cond = PTHREAD_COND_INITIALIZER;
 static OpusRecorderContext *g_contexts = NULL;
@@ -201,15 +206,19 @@ JNIEXPORT jboolean JNICALL Java_uz_plugin_ogg_1record_1player_OpusAudioRecorder_
     pthread_mutex_unlock(&g_registry_lock);
 
     jboolean finalized = JNI_FALSE;
+    int drained = OPE_OK;
     pthread_mutex_lock(&ctx->lock);
     if (!ctx->is_stopped) {
         ctx->is_stopped = 1;
         if (ctx->enc != NULL) {
             if (!ctx->write_failed && ctx->samples_written >= MIN_DRAIN_SAMPLES) {
-                ope_encoder_drain(ctx->enc);
-                finalized = JNI_TRUE;
+                // The last pages are written here, so a full disk can surface only now.
+                drained = ope_encoder_drain(ctx->enc);
+                finalized = drained == OPE_OK ? JNI_TRUE : JNI_FALSE;
             }
-            ope_encoder_destroy(ctx->enc);
+            // libopusenc 0.2.1 frees the file even when closing it fails, and destroy would free it again:
+            // leaking the encoder is the safe choice.
+            if (drained != OPE_CLOSE_FAIL) ope_encoder_destroy(ctx->enc);
             ctx->enc = NULL;
         }
         if (ctx->comments != NULL) {

@@ -25,6 +25,12 @@ class OpusAudioRecorder(
 
         private const val MAX_POOLED_BUFFERS = 16
 
+        /**
+         * The recorder that last created each file, by path. A cancelled recorder deletes its file from a worker
+         * thread, possibly after another recorder already started into the same path. Guarded by itself.
+         */
+        private val fileOwners = mutableMapOf<String, OpusAudioRecorder>()
+
         init {
             runCatching { System.loadLibrary("ogg_record_player_plugin") }
         }
@@ -99,6 +105,24 @@ class OpusAudioRecorder(
         }
     }
 
+    private fun claimFile() = synchronized(fileOwners) {
+        fileOwners[recordingAudioFile.absolutePath] = this
+        if (recordingAudioFile.exists()) {
+            recordingAudioFile.delete()
+        }
+        recordingAudioFile.createNewFile()
+    }
+
+    /**
+     * Gives the file up, deleting it when [delete] is set. A file another recorder took over is left alone, and the
+     * answer is `false`.
+     */
+    private fun disownFile(delete: Boolean): Boolean = synchronized(fileOwners) {
+        val owned = fileOwners.remove(recordingAudioFile.absolutePath, this)
+        if (owned && delete) recordingAudioFile.delete()
+        owned
+    }
+
     private fun failStart(message: String) {
         callStop = true
         cancelEncoding = true
@@ -121,7 +145,7 @@ class OpusAudioRecorder(
             closeNativeEncoder()
             input.release()
         }
-        recordingAudioFile.delete()
+        disownFile(delete = true)
         failStart(message)
     }
 
@@ -139,10 +163,7 @@ class OpusAudioRecorder(
         try {
             // Inside the try: a missing or unwritable directory throws here, and an exception escaping
             // this runnable would kill the app from the worker thread.
-            if (recordingAudioFile.exists()) {
-                recordingAudioFile.delete()
-            }
-            recordingAudioFile.createNewFile()
+            claimFile()
             val handle = startRecord(recordingAudioFile.absolutePath)
             if (handle == 0L) {
                 abortStart("Could not open ${recordingAudioFile.name} for writing")
@@ -210,17 +231,16 @@ class OpusAudioRecorder(
             nativeHandle = 0L
             // False for a recording too short to form a valid stream, or one with write errors.
             val finalized = handle != 0L && stopRecord(handle)
+            val owned = disownFile(delete = endStatus == AudioEndStatus.CANCEL || !finalized)
             if (endStatus == AudioEndStatus.CANCEL) {
-                recordingAudioFile.delete()
                 if (cancelReason != null) {
                     mainHandler.post { callback?.onCancel(cancelReason) }
                 }
-            } else if (!finalized) {
-                recordingAudioFile.delete()
+            } else if (!finalized || !owned) {
                 mainHandler.post { callback?.onCancel(CANCEL_UNUSABLE_RECORDING) }
             } else {
                 val duration = totalEncodedSamples * 1000L / RecorderInput.SAMPLE_RATE
-                val waveForm = getWaveform2(waveformSamples, waveformSamples.size)
+                val waveForm = getWaveform2(waveformSamples, waveformSamples.size) ?: ByteArray(0)
                 mainHandler.post {
                     callback?.sendAudio(
                         recordingAudioFile,
@@ -237,7 +257,7 @@ class OpusAudioRecorder(
     private external fun startRecord(path: String): Long
     private external fun writeFrame(handle: Long, frame: ShortArray, len: Int): Int
     private external fun stopRecord(handle: Long): Boolean
-    private external fun getWaveform2(arr: ShortArray, len: Int): ByteArray
+    private external fun getWaveform2(arr: ShortArray, len: Int): ByteArray?
 
     interface Callback {
         fun onCancel(reason: Int)
