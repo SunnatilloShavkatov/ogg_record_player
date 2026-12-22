@@ -22,6 +22,7 @@ class OggOpusWriter {
     private var samplesWritten: Int64 = 0
     private(set) var writeFailed = false
     private var isClosed = false
+    private var finalized = false
     
     init(path: String, inputSampleRate: Int32) throws {
         guard let comments = ope_comments_create() else {
@@ -29,7 +30,8 @@ class OggOpusWriter {
         }
         
         var result = OPE_OK
-        self.encoder = path.withCString { (cPath) -> OpaquePointer in
+        // Optional: the encoder is NULL when the file cannot be created, e.g. in a missing directory.
+        let created = path.withCString { (cPath) -> OpaquePointer? in
             ope_encoder_create_file(cPath,
                                     comments,
                                     inputSampleRate,
@@ -37,7 +39,7 @@ class OggOpusWriter {
                                     0,
                                     &result)
         }
-        guard result == OPE_OK else {
+        guard result == OPE_OK, let encoder = created else {
             ope_comments_destroy(comments)
             throw Error.createEncoder(result)
         }
@@ -49,6 +51,7 @@ class OggOpusWriter {
             throw Error.setBitrate(result)
         }
         
+        self.encoder = encoder
         self.comments = comments
     }
     
@@ -77,15 +80,21 @@ class OggOpusWriter {
     /// than once; later calls return the same answer without touching the encoder.
     @discardableResult
     func close() -> Bool {
-        let finalized = !writeFailed && samplesWritten >= minDrainSamples
         guard !isClosed else {
             return finalized
         }
         isClosed = true
-        if finalized {
-            ope_encoder_drain(encoder)
+        var drained = OPE_OK
+        if !writeFailed && samplesWritten >= minDrainSamples {
+            // The last pages are written here, so a full disk can surface only now.
+            drained = ope_encoder_drain(encoder)
+            finalized = drained == OPE_OK
         }
-        ope_encoder_destroy(encoder)
+        // libopusenc 0.2.1 frees the file even when closing it fails, and destroy would free it again: leaking the
+        // encoder is the safe choice.
+        if drained != OPE_CLOSE_FAIL {
+            ope_encoder_destroy(encoder)
+        }
         ope_comments_destroy(comments)
         return finalized
     }

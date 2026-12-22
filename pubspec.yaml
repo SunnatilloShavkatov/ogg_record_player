@@ -1,5 +1,5 @@
 name: ogg_record_player
-version: 2.11.1
+version: 2.11.2
 description: "Record and play Ogg Opus voice messages on Android and iOS: file, URL or bytes playback, waveform data, built-in microphone permission. Native codecs, no method channel."
 homepage: https://github.com/SunnatilloShavkatov/ogg_record_player
 repository: https://github.com/SunnatilloShavkatov/ogg_record_player
@@ -18,12 +18,12 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  jni: ^1.2.1
+  jni: ^1.3.0
   ffi: ^2.2.0
   objective_c: ^9.6.4
 
 dev_dependencies:
-  analysis_lints: ^1.2.0
+  analysis_lints: ^1.2.2
   ffigen: ^23.0.0
   flutter_test:
     sdk: flutter

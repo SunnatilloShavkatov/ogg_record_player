@@ -150,4 +150,9 @@ extension OggOpusPlayer: AudioSessionClient {
     resumeAfterInterruption = false
     if resume { play() }
   }
+
+  /// The media services daemon restarted: the queue is gone, so the UI must not keep showing playback.
+  func audioSessionMediaServicesWereReset(_ audioSession: AudioSession) {
+    stop()
+  }
 }

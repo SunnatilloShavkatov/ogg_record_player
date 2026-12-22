@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "uz.plugin.ogg_record_player"
-version = "2.11.1"
+version = "2.11.2"
 
 android {
     namespace = "uz.plugin.ogg_record_player"
@@ -33,7 +33,7 @@ kotlin {
 }
 
 dependencies {
-    val mediaVersion = "1.11.1"
+    val mediaVersion = "1.11.2"
 
     implementation("androidx.media3:media3-exoplayer:$mediaVersion")
     implementation("androidx.media3:media3-common:$mediaVersion")

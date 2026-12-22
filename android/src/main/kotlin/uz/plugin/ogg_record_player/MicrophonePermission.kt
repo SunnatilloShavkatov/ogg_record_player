@@ -37,6 +37,9 @@ internal class MicrophonePermission(private val context: Context) : PluginRegist
     /** Callers waiting for the prompt that is on screen; one prompt answers them all. */
     private val pending = mutableListOf<OggRecordPlayerApi.PermissionCallback>()
 
+    /** Whether the prompt on screen is the first one ever, so a cancelled request can be forgotten again. */
+    private var firstRequest = false
+
     val isGranted: Boolean
         get() = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -61,7 +64,8 @@ internal class MicrophonePermission(private val context: Context) : PluginRegist
         }
         pending += callback
         if (pending.size > 1) return@onMain
-        markRequested()
+        firstRequest = !wasRequested()
+        markRequested(true)
         activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_CODE)
     }
 
@@ -85,11 +89,19 @@ internal class MicrophonePermission(private val context: Context) : PluginRegist
     fun detach(configChange: Boolean) {
         binding?.removeRequestPermissionsResultListener(this)
         binding = null
-        if (!configChange) answerPending()
+        if (!configChange) {
+            // The activity went away with the prompt unanswered.
+            if (firstRequest && pending.isNotEmpty()) markRequested(false)
+            answerPending()
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray): Boolean {
         if (requestCode != REQUEST_CODE) return false
+        // A real first refusal makes Android ask for a rationale. Without one the prompt was dismissed or cancelled and
+        // can show again; keeping the mark would report "permanently denied".
+        val refused = binding?.activity?.shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO) == true
+        if (firstRequest && !isGranted && !refused) markRequested(false)
         answerPending()
         return true
     }
@@ -106,7 +118,8 @@ internal class MicrophonePermission(private val context: Context) : PluginRegist
 
     private fun wasRequested() = preferences().getBoolean(REQUESTED_KEY, false)
 
-    private fun markRequested() = preferences().edit().putBoolean(REQUESTED_KEY, true).apply()
+    private fun markRequested(requested: Boolean) =
+        preferences().edit().putBoolean(REQUESTED_KEY, requested).apply()
 
     private fun onMain(work: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) work() else mainHandler.post(work)

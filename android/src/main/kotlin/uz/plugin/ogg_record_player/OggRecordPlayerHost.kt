@@ -12,7 +12,6 @@ import uz.plugin.ogg_record_player.OggRecordPlayerApi.CreateCallback
 import uz.plugin.ogg_record_player.OggRecordPlayerApi.PlayerListener
 import uz.plugin.ogg_record_player.OggRecordPlayerApi.RecorderListener
 import java.io.File
-import java.io.IOException
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.LinkedBlockingQueue
@@ -143,8 +142,9 @@ internal class OggRecordPlayerHost(private val context: Context) {
                         null
                     }
                 }
-            } catch (e: IOException) {
-                PlayerError.IO_ERROR to e.localizedMessage
+            } catch (e: Exception) {
+                // Anything escaping this worker would crash the app and leave the caller without an answer.
+                PlayerError.from(e) to e.localizedMessage
             }
             val knownDuration = duration
             mainHandler.post {

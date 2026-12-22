@@ -143,12 +143,10 @@ final class OggRecordPlayerPluginImpl extends OggOpusPlayer {
     _position = event.position;
     _duration = event.duration;
     _playbackRate = event.speed;
-    if (event.state == PlayerState.error) {
-      _error = OggOpusPlayerException(
-        code: event.errorCode ?? OggOpusPlayerException.unknown,
-        message: 'Playback failed',
-      );
-    }
+    // Cleared once a new play() recovered, so error never contradicts the state.
+    _error = event.state == PlayerState.error
+        ? OggOpusPlayerException(code: event.errorCode ?? OggOpusPlayerException.unknown, message: 'Playback failed')
+        : null;
     _positionStopwatch.reset();
     if (event.state == PlayerState.playing) {
       _positionStopwatch.start();

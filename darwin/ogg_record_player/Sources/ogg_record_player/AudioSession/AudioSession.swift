@@ -7,7 +7,6 @@ import AVFoundation
 class AudioSession {
     enum Error: Swift.Error {
         case insufficientPriority(AudioSessionClientPriority)
-        case interrupted
     }
 
     static let shared = AudioSession()
@@ -28,7 +27,6 @@ class AudioSession {
 
     func activate(client: AudioSessionClient, config: ((AVAudioSession) throws -> Void)? = nil) throws {
         try onMainSync {
-            guard !isInterrupted else { throw Error.interrupted }
             if let previous = currentClient, previous !== client {
                 guard previous.priority <= client.priority else {
                     throw Error.insufficientPriority(previous.priority)
@@ -40,6 +38,10 @@ class AudioSession {
                 try config?(avAudioSession)
                 try avAudioSession.setActive(true, options: [])
                 currentClient = client
+                // iOS does not promise an end notification for every interruption, so a session that activates again
+                // ends it; during a call `setActive` throws instead.
+                isInterrupted = false
+                interruptedClient = nil
             } catch {
                 // A failed takeover must not leave an active session with no
                 // owner after the previous player/recorder has been paused.
@@ -59,8 +61,9 @@ class AudioSession {
             guard currentClient === client else { return }
             let options: AVAudioSession.SetActiveOptions = notifyOthersOnDeactivation
                 ? .notifyOthersOnDeactivation : []
-            try avAudioSession.setActive(false, options: options)
+            // Given up even when this throws (I/O still winding down): a stale owner would refuse every later client.
             currentClient = nil
+            try avAudioSession.setActive(false, options: options)
         }
     }
 
