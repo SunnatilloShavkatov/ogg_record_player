@@ -1,3 +1,8 @@
+## 2.11.3
+
+### Fixed
+- **Android:** release builds no longer fail with `missing libopusenc.a` for `x86`. The published package has no 32-bit x86 codec libraries, so the plugin now builds native code only for `armeabi-v7a`, `arm64-v8a` and `x86_64`.
+
 ## 2.11.2
 
 ### Changed

@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "uz.plugin.ogg_record_player"
-version = "2.11.2"
+version = "2.11.3"
 
 android {
     namespace = "uz.plugin.ogg_record_player"
@@ -12,6 +12,10 @@ android {
     defaultConfig {
         minSdk = 26
         consumerProguardFiles("consumer-rules.pro")
+        ndk {
+            // The ABIs Flutter supports. The published package has no x86 codec libs (.pubignore).
+            abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a", "x86_64"))
+        }
     }
 
     compileOptions {

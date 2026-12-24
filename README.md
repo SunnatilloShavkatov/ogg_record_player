@@ -57,7 +57,7 @@ or in `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  ogg_record_player: ^2.11.2
+  ogg_record_player: ^2.11.3
 ```
 
 Requires Dart 3.13 / Flutter 3.47 or newer.
