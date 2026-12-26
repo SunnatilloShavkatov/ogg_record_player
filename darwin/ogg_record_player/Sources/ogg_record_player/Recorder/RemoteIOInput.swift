@@ -103,7 +103,8 @@ enum RemoteIOInput {
     _ bus: UInt32,
     _ value: Value
   ) -> OSStatus {
-    var value = value
-    return AudioUnitSetProperty(audioUnit, property, scope, bus, &value, UInt32(MemoryLayout<Value>.size))
+    withUnsafeBytes(of: value) { bytes in
+      AudioUnitSetProperty(audioUnit, property, scope, bus, bytes.baseAddress, UInt32(bytes.count))
+    }
   }
 }
