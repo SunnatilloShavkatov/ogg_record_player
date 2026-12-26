@@ -1,3 +1,8 @@
+## 2.11.4
+
+### Fixed
+- **iOS:** `RemoteIOInput.swift` no longer produces the "forming UnsafeRawPointer" compiler warning.
+
 ## 2.11.3
 
 ### Fixed

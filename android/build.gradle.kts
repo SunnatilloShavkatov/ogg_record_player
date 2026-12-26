@@ -3,7 +3,7 @@ plugins {
 }
 
 group = "uz.plugin.ogg_record_player"
-version = "2.11.3"
+version = "2.11.4"
 
 android {
     namespace = "uz.plugin.ogg_record_player"
